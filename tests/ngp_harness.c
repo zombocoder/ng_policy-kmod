@@ -88,8 +88,9 @@ ngp_msg_resp(struct ngp_ctx *c, int cmd, const void *arg, size_t arglen,
 	/*
 	 * NG_POLICY_RESP_BYTE_BUDGET (ng_policy.h) is the whole-wire-size
 	 * ceiling ng_policy_ep_list()/ng_policy_rule_stats() clamp their
-	 * windowed responses to, matching the default net.graph.recvspace
-	 * -- so it is also the largest reply any conforming node will ever
+	 * windowed responses to (the default net.graph.recvspace less the
+	 * struct sockaddr_ng ng_socket queues with each reply) -- so it is
+	 * also the largest reply any conforming node will ever
 	 * hand back on this socket.  A smaller stack buffer here silently
 	 * truncates a legitimately large page and corrupts whatever
 	 * follows on the stack rather than failing loudly.

@@ -159,11 +159,28 @@ test_endpoint_list_pagination(struct ngp_ctx *c)
  * and struct ng_policy_ep_list_resp/ng_policy_endpoint_info come from
  * the same kernel headers the module builds against -- see
  * ng_policy.h, "safe to include from userland."
+ * NG_POLICY_RESP_BYTE_BUDGET already subtracts sizeof(struct
+ * sockaddr_ng), so this is 159 on both 14.x (16-byte sockaddr_ng) and
+ * 15.x (34-byte).
  */
 #define	NGP_EP_ENTRY_BYTE_MAX					\
 	((NG_POLICY_RESP_BYTE_BUDGET - sizeof(struct ng_mesg) -	\
 	sizeof(struct ng_policy_ep_list_resp)) /			\
 	sizeof(struct ng_policy_endpoint_info))
+
+/*
+ * What ng_socket charges against net.graph.recvspace for one reply:
+ * the whole ng_mesg plus the struct sockaddr_ng source address that
+ * ngs_rcvmsg() hands to sbappendaddr_locked().
+ */
+#define	NGP_RECV_CHARGE(resp_t, entry_t, n)				\
+	(sizeof(struct ng_mesg) + sizeof(resp_t) +		\
+	(size_t)(n) * sizeof(entry_t) + sizeof(struct sockaddr_ng))
+
+_Static_assert(NGP_RECV_CHARGE(struct ng_policy_ep_list_resp,
+    struct ng_policy_endpoint_info, NGP_EP_ENTRY_BYTE_MAX) <=
+    NG_POLICY_RECVSPACE_DEFAULT,
+    "a full ENDPOINT_LIST page must fit the default net.graph.recvspace");
 
 #define	NGP_CEIL_EP_BASE	20000
 #define	NGP_CEIL_EP_N		200
@@ -173,7 +190,7 @@ test_endpoint_list_pagination(struct ngp_ctx *c)
  * documented default ("max_entries = 0" means "as many as fit") must
  * still enumerate every endpoint when the endpoint count exceeds what
  * one reply can carry within net.graph.recvspace
- * (NGP_EP_ENTRY_BYTE_MAX, 159 at the default 20KB budget) -- not just
+ * (NGP_EP_ENTRY_BYTE_MAX, 159 at the default 20KB recvspace) -- not just
  * across an ordinary page boundary the way
  * test_endpoint_list_pagination() above already covers.
  * NGP_CEIL_EP_N (200) is chosen to exceed NGP_EP_ENTRY_BYTE_MAX, so
@@ -230,6 +247,13 @@ test_endpoint_list_recvspace_ceiling(struct ngp_ctx *c)
 
 		n = out.r.returned;
 		ASSERT_EQ(out.r.next_index, start + n);
+		/*
+		 * The first page must be a full byte-budget page: a clamp
+		 * that is too generous fails the send outright (ENOBUFS),
+		 * one that is too tight would show up here.
+		 */
+		if (pages == 1)
+			ASSERT_EQ(n, NGP_EP_ENTRY_BYTE_MAX);
 		if (n == 0)
 			break;
 
@@ -1897,6 +1921,11 @@ test_rule_stats_pagination(struct ngp_ctx *c)
 	sizeof(struct ng_policy_rule_stats_resp)) /			\
 	sizeof(struct ng_policy_rule_stat))
 
+_Static_assert(NGP_RECV_CHARGE(struct ng_policy_rule_stats_resp,
+    struct ng_policy_rule_stat, NGP_RULE_ENTRY_BYTE_MAX) <=
+    NG_POLICY_RECVSPACE_DEFAULT,
+    "a full GET_RULE_STATS page must fit the default net.graph.recvspace");
+
 #define	NGP_CEIL_RULE_N		400
 /*
  * Well under ngp_install's 8KiB staging buffer and the 637-rule
@@ -1907,8 +1936,10 @@ test_rule_stats_pagination(struct ngp_ctx *c)
 /*
  * Regression test for the final-review defect, rule-stats side:
  * GET_RULE_STATS's "as many as fit" default must enumerate every rule
- * when the rule count exceeds NGP_RULE_ENTRY_BYTE_MAX (364 at the
- * default budget), the same way test_endpoint_list_recvspace_ceiling()
+ * when the rule count exceeds NGP_RULE_ENTRY_BYTE_MAX (364 on 14.x,
+ * 363 on 15.x, where struct sockaddr_ng grew from 16 to 34 bytes and
+ * a 364-entry page plus the source address overflowed the default
+ * net.graph.recvspace by 18 bytes), the same way test_endpoint_list_recvspace_ceiling()
  * proves it for ENDPOINT_LIST. NGP_CEIL_RULE_N (400) is installed in
  * two TX_ADD_RULE chunks because it does not fit ngp_install()'s
  * single-message staging buffer -- an orthogonal limit

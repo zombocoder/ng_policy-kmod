@@ -158,7 +158,9 @@ ng_policy_rule_stats(priv_p priv, const struct ng_mesg *msg,
 	 * NG_POLICY_RESP_BYTE_BUDGET's comment in ng_policy.h: at 56 bytes
 	 * per struct ng_policy_rule_stat, NG_POLICY_BATCH_MAX (512) alone
 	 * would ask NG_MKRESPONSE for more than the default 20KB
-	 * net.graph.recvspace once the response headers are added.
+	 * net.graph.recvspace once the response headers are added.  The
+	 * budget already leaves room for the struct sockaddr_ng ng_socket
+	 * queues with the reply (16 bytes on 14.x, 34 on 15.x).
 	 */
 	byte_max = (NG_POLICY_RESP_BYTE_BUDGET >
 	    sizeof(struct ng_mesg) + sizeof(*resp)) ?

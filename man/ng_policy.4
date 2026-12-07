@@ -3,7 +3,7 @@
 .\"
 .\" Copyright (c) 2026 zombocoder <zombocoder@gmail.com>
 .\"
-.Dd October 16, 2026
+.Dd December 7, 2026
 .Dt NG_POLICY 4
 .Os
 .Sh NAME
@@ -331,11 +331,29 @@ A single response never exceeds
 .Pq 512
 entries, and each handler additionally clamps its entry count so that
 the whole reply fits
-.Dv NG_POLICY_RESP_BYTE_BUDGET
-.Pq 20480 bytes ,
-which is the default
+.Dv NG_POLICY_RESP_BYTE_BUDGET :
+the default
 .Va net.graph.recvspace
-bound on a single netgraph control datagram.
+.Pq 20480 bytes
+less the size of a
+.Vt struct sockaddr_ng ,
+because
+.Xr ng_socket 4
+charges each queued reply's source address against the receive buffer
+together with the reply.
+That is 20464 bytes on
+.Fx 14
+and 20446 bytes on
+.Fx 15 ,
+giving at most 159 entries per
+.Dv NGM_POLICY_ENDPOINT_LIST
+page on both, and 364
+.Pq Fx 14
+or 363
+.Pq Fx 15
+entries per
+.Dv NGM_POLICY_GET_RULE_STATS
+page.
 A caller asking for more than fits simply gets a smaller page and keeps
 paging.
 The module cannot observe an individual caller's socket options, so a

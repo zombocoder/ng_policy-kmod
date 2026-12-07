@@ -278,8 +278,9 @@ ng_policy_ep_list(priv_p priv, const struct ng_mesg *msg,
 	 * 512 * sizeof(*info) bytes of entries, more than three times the
 	 * default 20KB net.graph.recvspace once the response headers are
 	 * added, and the reply send would fail with ENOBUFS instead of
-	 * paging.  See NG_POLICY_RESP_BYTE_BUDGET's comment in
-	 * ng_policy.h.
+	 * paging.  The budget already leaves room for the struct
+	 * sockaddr_ng ng_socket queues with the reply; see
+	 * NG_POLICY_RESP_BYTE_BUDGET's comment in ng_policy.h.
 	 */
 	byte_max = (NG_POLICY_RESP_BYTE_BUDGET >
 	    sizeof(struct ng_mesg) + sizeof(*resp)) ?

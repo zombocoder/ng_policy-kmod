@@ -102,26 +102,44 @@ enum ng_policy_mode {
 #define	NG_POLICY_BATCH_MAX	512
 
 /*
- * Netgraph control sockets bound a single incoming datagram to
- * net.graph.recvspace (`ngpdg_recvspace` in sys/netgraph/ng_socket.c),
- * 20480 bytes by default.  NG_POLICY_BATCH_MAX alone does not respect
- * that: it was frozen before either windowed response type existed,
- * and at either entry size, 512 entries plus the response headers
- * exceeds the default ceiling.  Each windowed response handler
- * (ng_policy_ep_list(), ng_policy_rule_stats()) additionally clamps
- * its per-call entry count so that sizeof(struct ng_mesg) +
- * sizeof(<its resp header>) + n * sizeof(<its entry>) never exceeds
- * this budget -- a caller asking for more than fits simply gets a
- * smaller page and keeps paging via start_index/next_index, which the
- * windowing protocol already supports without any ABI change.  An
- * operator who has raised net.graph.recvspace on their own socket can
- * still only be served pages sized off this default, because the
- * module cannot observe a particular caller's socket option; that
- * caller just pages more often, which is correct, not broken.  See
- * "Response paging and the net.graph.recvspace ceiling" in
- * docs/control-api.md.
+ * Netgraph control sockets bound the receive queue a reply is appended
+ * to at net.graph.recvspace (`ngpdg_recvspace` in
+ * sys/netgraph/ng_socket.c), 20480 bytes by default.  NG_POLICY_BATCH_MAX
+ * alone does not respect that: it was frozen before either windowed
+ * response type existed, and at either entry size, 512 entries plus
+ * the response headers exceeds the default ceiling.
+ *
+ * What counts against that ceiling is not just the reply.  ngs_rcvmsg()
+ * queues each control reply with sbappendaddr_locked(), which charges
+ * sa_len of the source address (a struct sockaddr_ng, sg_len =
+ * sizeof(struct sockaddr_ng)) plus the reply's length against
+ * sbspace().  sizeof(struct sockaddr_ng) is 16 on FreeBSD 14.x and 34
+ * on 15.x, where sg_data grew with NG_NODESIZ to 32 bytes, so the
+ * budget is derived from the struct the module is compiled against
+ * rather than a fixed number.
+ *
+ * NG_POLICY_RESP_BYTE_BUDGET is therefore the largest whole reply
+ * (struct ng_mesg header included) a windowed response may be.  Each
+ * windowed response handler (ng_policy_ep_list(),
+ * ng_policy_rule_stats()) clamps its per-call entry count so that
+ * sizeof(struct ng_mesg) + sizeof(<its resp header>) +
+ * n * sizeof(<its entry>) never exceeds it -- a caller asking for more
+ * than fits simply gets a smaller page and keeps paging via
+ * start_index/next_index, which the windowing protocol already
+ * supports without any ABI change.  An operator who has raised
+ * net.graph.recvspace on their own socket can still only be served
+ * pages sized off this default, because the module cannot observe a
+ * particular caller's socket option; that caller just pages more
+ * often, which is correct, not broken.  See "Response paging and the
+ * net.graph.recvspace ceiling" in docs/control-api.md.
  */
-#define	NG_POLICY_RESP_BYTE_BUDGET	(20 * 1024)
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netgraph/ng_socket.h>
+
+#define	NG_POLICY_RECVSPACE_DEFAULT	(20 * 1024)
+#define	NG_POLICY_RESP_BYTE_BUDGET				\
+	(NG_POLICY_RECVSPACE_DEFAULT - sizeof(struct sockaddr_ng))
 
 #include <netgraph/ng_policy/ng_policy_msg.h>
 

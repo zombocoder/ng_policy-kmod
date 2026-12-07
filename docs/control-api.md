@@ -306,6 +306,17 @@ fails the kernel's internal `sbappendaddr_locked()` with `ENOBUFS`
 here, `ng_policy` itself — as the return value of the send inside
 `NG_RESPOND_MSG`.
 
+What `sbappendaddr_locked()` charges against that ceiling is not the
+reply alone. `ngs_rcvmsg()` queues every control reply together with
+its source address, a `struct sockaddr_ng` with
+`sg_len = sizeof(struct sockaddr_ng)`, and the space check is
+`asa->sa_len + m0->m_pkthdr.len (+ control) > sbspace(sb)`
+(`sys/kern/uipc_sockbuf.c`). `sizeof(struct sockaddr_ng)` is **16 bytes
+on FreeBSD 14.x and 34 bytes on 15.x**, where `sg_data` grew to 32 bytes
+with `NG_NODESIZ`. The request direction is not affected: `sosend`
+compares only the data length against the send high-water mark, never
+the destination address.
+
 `NG_POLICY_BATCH_MAX` (512) was fixed before either windowed response
 type existed and, unclamped, both response entry sizes blow through
 this ceiling well before reaching it:
@@ -316,11 +327,18 @@ GET_RULE_STATS entry (struct ng_policy_rule_stat):                          56 b
 response header (either type, ng_policy_{ep_list,rule_stats}_resp):         24 bytes
 ng_mesg header (struct ng_mesg, the wire envelope):                         56 bytes
 
-wire size = 56 + 24 + entry_size * n <= 20480
+wire size + sizeof(struct sockaddr_ng) = 56 + 24 + entry_size * n + sa <= 20480
 
-ENDPOINT_LIST / GET_ENDPOINT_STATS:  128n <= 20400  ->  n_max = 159
-GET_RULE_STATS:                       56n <= 20400  ->  n_max = 364
+                                    14.x (sa = 16)        15.x (sa = 34)
+ENDPOINT_LIST / GET_ENDPOINT_STATS: 128n <= 20384 -> 159  128n <= 20366 -> 159
+GET_RULE_STATS:                      56n <= 20384 -> 364   56n <= 20366 -> 363
 ```
+
+On 15.x a 364-entry `GET_RULE_STATS` page is 20464 bytes on the wire,
+and 20464 + 34 = 20498 overflows the default 20480 by 18 bytes; on 14.x
+the same page plus the 16-byte address was an exact fit. Measured on
+15.1-RELEASE: with the old 364-entry clamp, `net.graph.recvspace` =
+20497 fails with `ENOBUFS` and 20498 succeeds.
 
 This was confirmed empirically, not just derived: registering 159
 endpoints and calling `ENDPOINT_LIST` with `max_entries = 0`
@@ -335,8 +353,10 @@ endpoints.
 The fix: `ng_policy_ep_list()` (`ng_policy_endpoint.c`) and
 `ng_policy_rule_stats()` (`ng_policy_stats.c`) each clamp their entry
 count a second time, against `NG_POLICY_RESP_BYTE_BUDGET`
-(`ng_policy.h`, currently `20 * 1024`, matching the default
-`net.graph.recvspace`) using their own `sizeof(entry)` — the two
+(`ng_policy.h`: `NG_POLICY_RECVSPACE_DEFAULT`, `20 * 1024`, the default
+`net.graph.recvspace`, minus `sizeof(struct sockaddr_ng)` from the
+headers the module is built against, so 20464 on 14.x and 20446 on
+15.x) using their own `sizeof(entry)` — the two
 response types are clamped to different `n_max` values because their
 entries are different sizes, which is why this is a per-type byte
 budget rather than a single shared entry count. A caller that asks for

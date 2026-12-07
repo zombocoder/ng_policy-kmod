@@ -33,7 +33,7 @@ program via `libnetgraph`.
 
 ## Requirements
 
-- FreeBSD 14.3 or later (tested on 14.3-RELEASE, amd64)
+- FreeBSD 14.3 or later (tested on 14.3-RELEASE and 15.1-RELEASE-p6, amd64)
 - Kernel sources in `/usr/src`
 - Root, via `doas` or `sudo`, to load the module and run the tests
 
