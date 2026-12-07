@@ -2,6 +2,7 @@
 # bsd.kmod.mk and bsd.progs.mk build in-tree, so everything below lands
 # next to the sources rather than in a build directory.
 *.o
+*.pieo
 *.ko
 *.meta
 *.full
