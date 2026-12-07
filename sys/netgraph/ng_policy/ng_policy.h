@@ -19,7 +19,7 @@
 #include <netgraph/ng_socket.h>
 
 #define	NG_POLICY_NODE_TYPE	"policy"
-#define	NG_POLICY_VERSION	"0.1"
+#define	NG_POLICY_VERSION	"0.1.2"
 
 /*
  * Advisory hook naming convention.  Hook names carry no authority: the
