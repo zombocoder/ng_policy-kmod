@@ -181,6 +181,10 @@ _Static_assert(NGP_RECV_CHARGE(struct ng_policy_ep_list_resp,
     struct ng_policy_endpoint_info, NGP_EP_ENTRY_BYTE_MAX) <=
     NG_POLICY_RECVSPACE_DEFAULT,
     "a full ENDPOINT_LIST page must fit the default net.graph.recvspace");
+_Static_assert(NGP_RECV_CHARGE(struct ng_policy_ep_list_resp,
+    struct ng_policy_endpoint_info, NGP_EP_ENTRY_BYTE_MAX + 1) >
+    NG_POLICY_RECVSPACE_DEFAULT,
+    "the ENDPOINT_LIST clamp must be maximal: one more entry must not fit");
 
 #define	NGP_CEIL_EP_BASE	20000
 #define	NGP_CEIL_EP_N		200
@@ -1925,6 +1929,10 @@ _Static_assert(NGP_RECV_CHARGE(struct ng_policy_rule_stats_resp,
     struct ng_policy_rule_stat, NGP_RULE_ENTRY_BYTE_MAX) <=
     NG_POLICY_RECVSPACE_DEFAULT,
     "a full GET_RULE_STATS page must fit the default net.graph.recvspace");
+_Static_assert(NGP_RECV_CHARGE(struct ng_policy_rule_stats_resp,
+    struct ng_policy_rule_stat, NGP_RULE_ENTRY_BYTE_MAX + 1) >
+    NG_POLICY_RECVSPACE_DEFAULT,
+    "the GET_RULE_STATS clamp must be maximal: one more entry must not fit");
 
 #define	NGP_CEIL_RULE_N		400
 /*
@@ -1939,13 +1947,13 @@ _Static_assert(NGP_RECV_CHARGE(struct ng_policy_rule_stats_resp,
  * when the rule count exceeds NGP_RULE_ENTRY_BYTE_MAX (364 on 14.x,
  * 363 on 15.x, where struct sockaddr_ng grew from 16 to 34 bytes and
  * a 364-entry page plus the source address overflowed the default
- * net.graph.recvspace by 18 bytes), the same way test_endpoint_list_recvspace_ceiling()
- * proves it for ENDPOINT_LIST. NGP_CEIL_RULE_N (400) is installed in
- * two TX_ADD_RULE chunks because it does not fit ngp_install()'s
- * single-message staging buffer -- an orthogonal limit
- * (docs/control-api.md's `net.graph.maxdgram` ceiling) from the one
- * this test targets (the response-side `net.graph.recvspace`
- * ceiling).
+ * net.graph.recvspace by 18 bytes), the same way
+ * test_endpoint_list_recvspace_ceiling() proves it for ENDPOINT_LIST.
+ * NGP_CEIL_RULE_N (400) is installed in two TX_ADD_RULE chunks because
+ * it does not fit ngp_install()'s single-message staging buffer -- an
+ * orthogonal limit (docs/control-api.md's `net.graph.maxdgram`
+ * ceiling) from the one this test targets (the response-side
+ * `net.graph.recvspace` ceiling).
  */
 static int
 test_rule_stats_recvspace_ceiling(struct ngp_ctx *c)

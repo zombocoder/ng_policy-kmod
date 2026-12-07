@@ -6,10 +6,17 @@
  * ng_policy - identity-aware network policy enforcement for Netgraph.
  *
  * Public constants.  This header is safe to include from userland.
+ * It requires <sys/socket.h> and <netgraph/ng_socket.h> (included
+ * below) for struct sockaddr_ng, which NG_POLICY_RESP_BYTE_BUDGET is
+ * derived from.
  */
 
 #ifndef _NETGRAPH_NG_POLICY_H_
 #define _NETGRAPH_NG_POLICY_H_
+
+#include <sys/types.h>
+#include <sys/socket.h>
+#include <netgraph/ng_socket.h>
 
 #define	NG_POLICY_NODE_TYPE	"policy"
 #define	NG_POLICY_VERSION	"0.1"
@@ -132,11 +139,11 @@ enum ng_policy_mode {
  * particular caller's socket option; that caller just pages more
  * often, which is correct, not broken.  See "Response paging and the
  * net.graph.recvspace ceiling" in docs/control-api.md.
+ *
+ * NG_POLICY_RESP_BYTE_BUDGET is a size_t expression, not an integer
+ * literal: its value is platform-dependent (20464 on 14.x, 20446 on
+ * 15.x) and, because it uses sizeof, it cannot be used in #if.
  */
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <netgraph/ng_socket.h>
-
 #define	NG_POLICY_RECVSPACE_DEFAULT	(20 * 1024)
 #define	NG_POLICY_RESP_BYTE_BUDGET				\
 	(NG_POLICY_RECVSPACE_DEFAULT - sizeof(struct sockaddr_ng))

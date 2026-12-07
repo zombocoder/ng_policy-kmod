@@ -34,7 +34,11 @@ program via `libnetgraph`.
 ## Requirements
 
 - FreeBSD 14.3 or later (tested on 14.3-RELEASE and 15.1-RELEASE-p6, amd64)
-- Kernel sources in `/usr/src`
+- Kernel sources in `/usr/src`. The module compiles against
+  `/usr/src/sys` while the tests compile against the installed
+  `/usr/include` headers, so world and `/usr/src` must be the same
+  release (for example, `struct sockaddr_ng` differs between 14.x and
+  15.x).
 - Root, via `doas` or `sudo`, to load the module and run the tests
 
 ## Build and install
