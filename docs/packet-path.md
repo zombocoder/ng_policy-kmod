@@ -170,7 +170,9 @@ type against — so `ng_policy_parse()` returns
 ever reaching rule matching. A *first* fragment (`IP_MF` set, offset
 zero) has a real transport header and parses and matches normally —
 it does not take `frag_action` at all, though it still increments
-`fragmented_packets`.
+`fragmented_packets`. Its UDP length covers the whole datagram, so it
+is not held to this packet's IP payload: only an unfragmented
+datagram whose UDP length exceeds its payload is malformed.
 
 ```
 ep-1001 --IP frag, offset>0--> [ng_policy]  no transport header available
@@ -182,8 +184,9 @@ ep-1001 --IP frag, offset>0--> [ng_policy]  no transport header available
 
 Proven by `test_fragment_action`: a non-initial fragment is dropped
 under `frag_action=DROP` and forwarded under `frag_action=ALLOW`; a
-first fragment (`IP_MF` set) passes under default `ALLOW` because it
-matched normally, not because of `frag_action`.
+first fragment (`IP_MF` set), TCP or UDP with a UDP length beyond
+the packet, passes under default `ALLOW` because it matched normally,
+not because of `frag_action`.
 
 ## 7. Malformed packet
 

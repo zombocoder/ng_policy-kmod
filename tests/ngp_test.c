@@ -777,8 +777,21 @@ test_fragment_action(struct ngp_ctx *c)
 	    NG_POLICY_DROP, NG_POLICY_DROP));
 	ASSERT_EQ(ngp_passes(c, f, len), 1);
 
+	/*
+	 * First UDP fragment: its UDP length covers the whole datagram,
+	 * more than this packet carries.  That is no malformation (only an
+	 * unfragmented datagram must fit), so it parses and matches like
+	 * the TCP one above.
+	 */
+	len = ngp_udp(f, 0x0a320110, 0x0a320210, 1, 53);
+	((struct ip *)(f + ETHER_HDR_LEN))->ip_off = htons(IP_MF);
+	((struct udphdr *)(f + ETHER_HDR_LEN + sizeof(struct ip)))->uh_ulen =
+	    htons(3000);
+	ASSERT_EQ(ngp_passes(c, f, len), 1);
+
 	ASSERT_OK(ngp_get_stats(c, &st));
-	ASSERT_EQ(st.fragmented_packets, 3);
+	ASSERT_EQ(st.fragmented_packets, 4);
+	ASSERT_EQ(st.malformed_packets, 0);
 	return (0);
 }
 

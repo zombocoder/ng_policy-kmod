@@ -126,8 +126,15 @@ ng_policy_parse(struct mbuf *m, struct ng_policy_meta *meta)
 		uh = ngp_at(m, off, sizeof(struct udphdr), &scratch);
 		if (uh == NULL)
 			return (NG_POLICY_PARSE_MALFORMED);
+		/*
+		 * A first fragment carries the UDP header of the whole
+		 * datagram: its length covers the fragments still to come,
+		 * so it is held to this packet only when the packet is not
+		 * a fragment.
+		 */
 		if (ntohs(uh->uh_ulen) < (int)sizeof(struct udphdr) ||
-		    ntohs(uh->uh_ulen) > ip_len - hlen)
+		    ((meta->flags & NGP_META_F_FIRSTFRAG) == 0 &&
+		    ntohs(uh->uh_ulen) > ip_len - hlen))
 			return (NG_POLICY_PARSE_MALFORMED);
 		meta->src_port = ntohs(uh->uh_sport);
 		meta->dst_port = ntohs(uh->uh_dport);
